@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Uptime Monitor</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: #1a1d24;
+      color: #e4e6eb;
+      min-height: 100vh;
+      padding: 40px 20px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      width: 100%;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .content-wrapper {
+      flex: 1;
+    }
+
+    .header-status {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 60px;
+      font-size: 1.5em;
+      font-weight: 500;
+    }
+
+    .status-icon {
+      width: 40px;
+      height: 40px;
+      background: #10b981;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+    }
+
+    .status-icon.error {
+      background: #ef4444;
+    }
+
+    .group-title {
+      font-size: 2em;
+      font-weight: 300;
+      margin-bottom: 40px;
+      color: #9ca3af;
+    }
+
+    .monitor-item {
+      background: #25282f;
+      border-radius: 8px;
+      padding: 24px 30px;
+      margin-bottom: 16px;
+      transition: background 0.2s;
+    }
+
+    .monitor-item:hover {
+      background: #2a2d35;
+    }
+
+    .monitor-header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .uptime-badge {
+      background: #10b981;
+      color: white;
+      padding: 6px 16px;
+      border-radius: 16px;
+      font-weight: 600;
+      font-size: 0.9em;
+      min-width: 60px;
+      text-align: center;
+    }
+
+    .uptime-badge.down {
+      background: #ef4444;
+    }
+
+    .uptime-badge.unknown {
+      background: #f59e0b;
+    }
+
+    .cert-badge {
+      background: #0891b2;
+      color: white;
+      padding: 6px 14px;
+      border-radius: 16px;
+      font-size: 0.85em;
+    }
+
+    .cert-badge.cert-warning {
+      background: #f59e0b;
+    }
+
+    .cert-badge.cert-expired {
+      background: #ef4444;
+    }
+
+    .cert-details {
+      background: #2a2d35;
+      border-radius: 6px;
+      padding: 16px;
+      margin-top: 12px;
+      margin-bottom: 12px;
+      border-left: 3px solid #0891b2;
+    }
+
+    .cert-info-row {
+      display: flex;
+      gap: 24px;
+      margin-bottom: 8px;
+    }
+
+    .cert-info-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .cert-info-item {
+      flex: 1;
+      display: flex;
+      gap: 8px;
+      font-size: 0.9em;
+    }
+
+    .cert-label {
+      color: #9ca3af;
+      min-width: 100px;
+    }
+
+    .cert-value {
+      color: #e4e6eb;
+      font-weight: 500;
+    }
+
+    .monitor-name {
+      font-size: 1.1em;
+      color: #e4e6eb;
+      flex: 1;
+    }
+
+    .monitor-name a {
+      color: #e4e6eb;
+      text-decoration: none;
+    }
+
+    .monitor-name a:hover {
+      text-decoration: underline;
+    }
+
+    .monitor-timeline {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .timeline-label {
+      font-size: 0.85em;
+      color: #6b7280;
+      min-width: 60px;
+    }
+
+    .timeline-label.right {
+      text-align: right;
+    }
+
+    .status-bars {
+      flex: 1;
+      display: flex;
+      gap: 4px;
+      height: 40px;
+      align-items: flex-end;
+    }
+
+    .status-bar {
+      flex: 1;
+      border-radius: 2px;
+      min-width: 3px;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+
+    .status-bar:hover {
+      opacity: 0.8;
+      transform: scaleY(1.1);
+    }
+
+    /* 响应时间颜色 - 从快到慢逐渐变黄 */
+    .status-bar.fast {
+      background: #10b981; /* 绿色 - 快速 < 200ms */
+    }
+
+    .status-bar.medium {
+      background: #84cc16; /* 黄绿色 - 中等 200-500ms */
+    }
+
+    .status-bar.slow {
+      background: #eab308; /* 黄色 - 慢 500-1000ms */
+    }
+
+    .status-bar.very-slow {
+      background: #f59e0b; /* 橙色 - 很慢 >= 1000ms */
+    }
+
+    .status-bar.down {
+      background: #ef4444; /* 红色 - 失败 */
+    }
+
+    .status-bar.unknown {
+      background: #6b7280; /* 灰色 - 未知 */
+    }
+
+    .footer {
+      text-align: center;
+      margin-top: auto;
+      padding-top: 40px;
+      padding-bottom: 20px;
+      border-top: 1px solid #374151;
+    }
+
+    .footer-info {
+      color: #6b7280;
+      font-size: 0.9em;
+    }
+
+    .legend {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 24px;
+      margin-top: 40px;
+      padding: 20px;
+      background: #25282f;
+      border-radius: 8px;
+      flex-wrap: wrap;
+    }
+
+    .legend-title {
+      color: #9ca3af;
+      font-size: 0.9em;
+      font-weight: 600;
+      margin-right: 8px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85em;
+      color: #9ca3af;
+    }
+
+    .legend-color {
+      width: 20px;
+      height: 20px;
+      border-radius: 3px;
+    }
+
+    .legend-color.fast {
+      background: #10b981;
+    }
+
+    .legend-color.medium {
+      background: #84cc16;
+    }
+
+    .legend-color.slow {
+      background: #eab308;
+    }
+
+    .legend-color.very-slow {
+      background: #f59e0b;
+    }
+
+    .legend-color.down {
+      background: #ef4444;
+    }
+
+    .legend-color.unknown {
+      background: #6b7280;
+    }
+
+    .nav-link {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background: #374151;
+      color: #e4e6eb;
+      padding: 10px 20px;
+      border-radius: 6px;
+      text-decoration: none;
+      font-size: 0.9em;
+      transition: background 0.2s;
+    }
+
+    .nav-link:hover {
+      background: #4b5563;
+    }
+
+    .loading {
+      text-align: center;
+      padding: 60px;
+      color: #9ca3af;
+      font-size: 1.2em;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 80px 20px;
+      background: #25282f;
+      border-radius: 8px;
+      margin-top: 40px;
+    }
+
+    .empty-state h2 {
+      color: #e4e6eb;
+      margin-bottom: 16px;
+      font-weight: 400;
+    }
+
+    .empty-state p {
+      color: #9ca3af;
+      margin-bottom: 24px;
+    }
+
+    .empty-state a {
+      color: #10b981;
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    .empty-state a:hover {
+      text-decoration: underline;
+    }
+
+    .stats-row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 8px;
+      font-size: 0.9em;
+    }
+
+    .stat-item {
+      color: #9ca3af;
+    }
+
+    .stat-value {
+      color: #10b981;
+      font-weight: 600;
+    }
+
+    @media (max-width: 768px) {
+      .monitor-timeline {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .timeline-label {
+        min-width: auto;
+      }
+
+      .status-bars {
+        height: 30px;
+      }
+
+      .cert-info-row {
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .cert-label {
+        min-width: auto;
+      }
+
+      .stats-row {
+        flex-wrap: wrap;
+      }
+
+      .legend {
+        gap: 12px;
+        padding: 15px;
+      }
+
+      .legend-title {
+        width: 100%;
+        text-align: center;
+        margin-bottom: 8px;
+      }
+
+      .legend-item {
+        font-size: 0.8em;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a href="/admin" class="nav-link">管理后台</a>
+
+  <div class="container">
+    <div class="content-wrapper">
+      <div class="header-status" id="headerStatus">
+        <div class="status-icon">✓</div>
+        <span>所有服务运行正常</span>
+      </div>
+
+      <div id="monitorsContainer">
+        <div class="loading">加载中...</div>
+      </div>
+
+      <div class="legend">
+        <span class="legend-title">图例:</span>
+        <div class="legend-item">
+          <div class="legend-color fast"></div>
+          <span>快速 (&lt;1.5s)</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-color medium"></div>
+          <span>中等 (1.5-2s)</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-color slow"></div>
+          <span>慢 (2-3s)</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-color very-slow"></div>
+          <span>很慢 (≥3s)</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-color down"></div>
+          <span>失败</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-color unknown"></div>
+          <span>未知</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div class="footer-info">
+        更新时间: <span id="updateTime"></span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let monitors = [];
+    let histories = {};
+    const HISTORY_SLOTS = 45; // 历史数据槽数量
+
+    async function fetchData() {
+      try {
+        const response = await fetch('/api/monitors');
+        monitors = await response.json();
+
+        // 获取每个监控的历史记录
+        for (const monitor of monitors) {
+          try {
+            const historyResponse = await fetch(`/api/monitors/${monitor.id}/history?limit=${HISTORY_SLOTS}`);
+            histories[monitor.id] = await historyResponse.json();
+          } catch (error) {
+            console.error(`获取监控 ${monitor.id} 历史失败:`, error);
+            histories[monitor.id] = [];
+          }
+        }
+
+        renderMonitors();
+        updateTime();
+      } catch (error) {
+        console.error('获取监控数据失败:', error);
+        document.getElementById('monitorsContainer').innerHTML = `
+          <div class="empty-state">
+            <h2>加载失败</h2>
+            <p>无法连接到服务器，请稍后重试</p>
+          </div>
+        `;
+      }
+    }
+
+    function renderMonitors() {
+      const container = document.getElementById('monitorsContainer');
+
+      if (monitors.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <h2>暂无监控目标</h2>
+            <p>还没有配置任何监控目标</p>
+            <a href="/admin">前往管理后台添加</a>
+          </div>
+        `;
+        return;
+      }
+
+      // 更新头部状态
+      updateHeaderStatus();
+
+      // 渲染监控列表
+      const html = `
+        <div class="group-title">Services</div>
+        ${monitors.map(monitor => renderMonitorItem(monitor)).join('')}
+      `;
+
+      container.innerHTML = html;
+    }
+
+    function updateHeaderStatus() {
+      const headerStatus = document.getElementById('headerStatus');
+      const downCount = monitors.filter(m => m.status === 'down').length;
+      const totalCount = monitors.length;
+
+      if (downCount === 0) {
+        headerStatus.innerHTML = `
+          <div class="status-icon">✓</div>
+          <span>所有服务运行正常</span>
+        `;
+      } else {
+        headerStatus.innerHTML = `
+          <div class="status-icon error">✕</div>
+          <span>${downCount} 个服务异常（共 ${totalCount} 个）</span>
+        `;
+      }
+    }
+
+    function renderMonitorItem(monitor) {
+      const uptime = calculateUptime(monitor.id);
+      const uptimeClass = monitor.status === 'up' ? '' : (monitor.status === 'down' ? 'down' : 'unknown');
+      const history = histories[monitor.id] || [];
+
+      // SSL证书信息
+      const ssl = monitor.ssl;
+      let certBadge = '';
+      let certDetails = '';
+
+      if (ssl) {
+        const daysRemaining = ssl.daysRemaining;
+        let certClass = 'cert-badge';
+
+        if (daysRemaining < 0) {
+          certClass += ' cert-expired';
+        } else if (daysRemaining <= 7) {
+          certClass += ' cert-warning';
+        }
+
+        certBadge = `<div class="${certClass}">证书有效期: ${daysRemaining} 天</div>`;
+
+        certDetails = `
+          <div class="cert-details">
+            <div class="cert-info-row">
+              <div class="cert-info-item">
+                <span class="cert-label">颁发者组织:</span>
+                <span class="cert-value">${escapeHtml(ssl.issuer.organization)}</span>
+              </div>
+              <div class="cert-info-item">
+                <span class="cert-label">颁发者:</span>
+                <span class="cert-value">${escapeHtml(ssl.issuer.commonName)}</span>
+              </div>
+            </div>
+            <div class="cert-info-row">
+              <div class="cert-info-item">
+                <span class="cert-label">证书主体组织:</span>
+                <span class="cert-value">${escapeHtml(ssl.subject.organization)}</span>
+              </div>
+              <div class="cert-info-item">
+                <span class="cert-label">证书主体:</span>
+                <span class="cert-value">${escapeHtml(ssl.subject.commonName)}</span>
+              </div>
+            </div>
+            <div class="cert-info-row">
+              <div class="cert-info-item">
+                <span class="cert-label">有效期:</span>
+                <span class="cert-value">${formatCertDate(ssl.validFrom)} - ${formatCertDate(ssl.validTo)}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // 生成状态条
+      const statusBars = generateStatusBars(history, HISTORY_SLOTS);
+
+      // 计算平均响应时间
+      const avgResponseTime = calculateAverageResponseTime(monitor.id);
+
+      // 计算时间范围（检测间隔 * 45）
+      const timeRangeMs = monitor.interval * HISTORY_SLOTS;
+      const startTime = getTimeRangeLabel(timeRangeMs);
+
+      // 时间标签
+      const lastCheckTime = monitor.lastCheck ? getTimeAgo(monitor.lastCheck) : '未检查';
+
+      return `
+        <div class="monitor-item">
+          <div class="monitor-header">
+            <div class="uptime-badge ${uptimeClass}">${uptime}%</div>
+            ${certBadge}
+            <div class="monitor-name">
+              <a href="${escapeHtml(monitor.url)}" target="_blank" rel="noopener">${escapeHtml(monitor.name)}</a>
+            </div>
+          </div>
+          <div class="stats-row">
+            <div class="stat-item">
+              平均响应: <span class="stat-value">${avgResponseTime !== null ? avgResponseTime + 'ms' : 'N/A'}</span>
+            </div>
+            <div class="stat-item">
+              检查间隔: <span class="stat-value">${monitor.interval / 1000}s</span>
+            </div>
+            <div class="stat-item">
+              最后检查: <span class="stat-value">${lastCheckTime}</span>
+            </div>
+          </div>
+          ${certDetails}
+          <div class="monitor-timeline">
+            <div class="timeline-label">${startTime}</div>
+            <div class="status-bars">
+              ${statusBars}
+            </div>
+            <div class="timeline-label right">now</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function calculateUptime(monitorId) {
+      const history = histories[monitorId] || [];
+      if (history.length === 0) return 100;
+
+      const upCount = history.filter(h => h.status === 'up').length;
+      return Math.round((upCount / history.length) * 100);
+    }
+
+    function calculateAverageResponseTime(monitorId) {
+      const history = histories[monitorId] || [];
+      if (history.length === 0) return null;
+
+      // 只计算成功请求的平均响应时间
+      const validResponses = history.filter(h => h.responseTime !== undefined && h.responseTime !== null);
+      if (validResponses.length === 0) return null;
+
+      const totalTime = validResponses.reduce((sum, h) => sum + h.responseTime, 0);
+      return Math.round(totalTime / validResponses.length);
+    }
+
+    function generateStatusBars(history, count) {
+      // 如果历史记录不足，用灰色填充
+      const bars = [];
+      const reversed = [...history].reverse(); // 最旧的在左边
+
+      for (let i = 0; i < count; i++) {
+        const record = reversed[i];
+        let statusClass = 'unknown';
+        let height = '30%';
+        let tooltip = '无数据';
+
+        if (record) {
+          const time = new Date(record.timestamp).toLocaleString('zh-CN');
+
+          if (record.status === 'up') {
+            // 根据响应时间设置颜色类
+            const rt = record.responseTime;
+            if (rt < 1500) {
+              statusClass = 'fast';
+            } else if (rt < 2000) {
+              statusClass = 'medium';
+            } else if (rt < 3000) {
+              statusClass = 'slow';
+            } else {
+              statusClass = 'very-slow';
+            }
+            height = '100%';
+            tooltip = `${time}\n状态: 正常\n响应时间: ${rt}ms`;
+          } else if (record.status === 'down') {
+            statusClass = 'down';
+            height = '100%';
+            tooltip = `${time}\n状态: 失败`;
+            if (record.error) {
+              tooltip += `\n错误: ${record.error}`;
+            }
+          } else {
+            statusClass = 'unknown';
+            height = '100%';
+            tooltip = `${time}\n状态: ${record.status}`;
+            if (record.statusCode) {
+              tooltip += `\nHTTP ${record.statusCode}`;
+            }
+          }
+        }
+
+        bars.push(`<div class="status-bar ${statusClass}" style="height: ${height}" title="${tooltip}"></div>`);
+      }
+
+      return bars.join('');
+    }
+
+    function getDaysAgo(days) {
+      const date = new Date();
+      date.setDate(date.getDate() - days);
+      return formatDate(date);
+    }
+
+    function formatDate(date) {
+      const month = date.getMonth() + 1;
+      const day = date.getDate();
+      return `${month}/${day}`;
+    }
+
+    function getTimeRangeLabel(milliseconds) {
+      // 计算时间范围并返回合适的标签
+      const seconds = Math.floor(milliseconds / 1000);
+      const minutes = Math.floor(seconds / 60);
+      const hours = Math.floor(minutes / 60);
+      const days = Math.floor(hours / 24);
+
+      if (days > 0) {
+        return `${days}d ago`;
+      } else if (hours > 0) {
+        return `${hours}h ago`;
+      } else if (minutes > 0) {
+        return `${minutes}m ago`;
+      } else {
+        return `${seconds}s ago`;
+      }
+    }
+
+    function formatCertDate(dateStr) {
+      const date = new Date(dateStr);
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+
+    function getTimeAgo(timestamp) {
+      const now = Date.now();
+      const diff = now - new Date(timestamp).getTime();
+
+      const minutes = Math.floor(diff / 60000);
+      if (minutes < 1) return '刚刚';
+      if (minutes < 60) return `${minutes}m ago`;
+
+      const hours = Math.floor(minutes / 60);
+      if (hours < 24) return `${hours}h ago`;
+
+      const days = Math.floor(hours / 24);
+      return `${days}d ago`;
+    }
+
+    function updateTime() {
+      const now = new Date();
+      const timeStr = now.toLocaleString('zh-CN', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+      });
+      document.getElementById('updateTime').textContent = timeStr;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // 初始加载
+    fetchData();
+
+    // 每30秒自动刷新
+    setInterval(() => {
+      fetchData();
+    }, 30000);
+
+    // 每秒更新时间显示
+    setInterval(updateTime, 1000);
+  </script>
+</body>
+</html>
